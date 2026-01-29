@@ -1,0 +1,760 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>LINQ: GroupBy, Join, SelectMany</title>
+  <style>
+    :root{
+      --bg1:#0b1020;
+      --bg2:#0a2a3a;
+      --card: rgba(255,255,255,.08);
+      --card2: rgba(255,255,255,.06);
+      --text: rgba(255,255,255,.92);
+      --muted: rgba(255,255,255,.68);
+      --accent:#7dd3fc;
+      --accent2:#a78bfa;
+      --ok:#34d399;
+      --warn:#fbbf24;
+      --bad:#fb7185;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      --sans: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Arial, "Noto Sans", "Liberation Sans", sans-serif;
+      --radius: 22px;
+      --shadow: 0 18px 60px rgba(0,0,0,.35);
+    }
+
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0;
+      font-family:var(--sans);
+      color:var(--text);
+      overflow:hidden;
+      background:
+        radial-gradient(1200px 800px at 20% 15%, rgba(125,211,252,.16), transparent 60%),
+        radial-gradient(900px 700px at 75% 35%, rgba(167,139,250,.14), transparent 55%),
+        linear-gradient(160deg, var(--bg1), var(--bg2));
+    }
+
+    /* subtle corner grid */
+    .gridCorner{
+      position:fixed; inset:auto auto 0 0;
+      width:38vw; height:38vw;
+      max-width:520px; max-height:520px;
+      background:
+        linear-gradient(rgba(255,255,255,.08) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,.08) 1px, transparent 1px);
+      background-size:28px 28px;
+      mask-image: radial-gradient(circle at 0% 100%, rgba(0,0,0,1), rgba(0,0,0,0) 65%);
+      opacity:.35;
+      pointer-events:none;
+    }
+    .gridCorner.tr{
+      inset:0 0 auto auto;
+      transform: rotate(180deg);
+    }
+
+    /* top bar */
+    .topbar{
+      position:fixed; left:0; right:0; top:0;
+      padding:14px 18px;
+      display:flex; align-items:center; justify-content:space-between;
+      gap:12px;
+      backdrop-filter: blur(10px);
+      background: linear-gradient(to bottom, rgba(0,0,0,.35), rgba(0,0,0,0));
+      z-index:5;
+    }
+    .brand{
+      display:flex; align-items:center; gap:10px;
+      font-weight:700; letter-spacing:.2px;
+    }
+    .badge{
+      font-size:12px;
+      padding:6px 10px;
+      border-radius:999px;
+      background: rgba(255,255,255,.10);
+      border:1px solid rgba(255,255,255,.16);
+      color:var(--muted);
+    }
+    .hint{color:var(--muted); font-size:12px}
+    .kbd{
+      font-family:var(--mono);
+      font-size:11px;
+      padding:2px 6px;
+      border-radius:8px;
+      border:1px solid rgba(255,255,255,.22);
+      background: rgba(0,0,0,.25);
+      color:rgba(255,255,255,.85);
+    }
+
+    /* slides */
+    .deck{
+      height:100%;
+      display:flex;
+      transition: transform .55s cubic-bezier(.2,.8,.2,1);
+      will-change: transform;
+    }
+    .slide{
+      min-width:100%;
+      height:100%;
+      padding:86px 7vw 64px;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+    }
+    .wrap{
+      width:min(1100px, 100%);
+      display:grid;
+      grid-template-columns: 1.1fr .9fr;
+      gap:22px;
+      align-items:stretch;
+    }
+    .wrap.one{grid-template-columns:1fr}
+    .card{
+      background: linear-gradient(180deg, var(--card), var(--card2));
+      border:1px solid rgba(255,255,255,.14);
+      border-radius:var(--radius);
+      box-shadow: var(--shadow);
+      padding:22px;
+      overflow:hidden;
+      position:relative;
+    }
+    .card::before{
+      content:"";
+      position:absolute; inset:-1px;
+      background:
+        radial-gradient(650px 240px at 20% 0%, rgba(125,211,252,.18), transparent 65%),
+        radial-gradient(520px 240px at 90% 20%, rgba(167,139,250,.16), transparent 65%);
+      pointer-events:none;
+      opacity:.8;
+    }
+    .card > *{position:relative; z-index:1}
+
+    h1,h2,h3{margin:0 0 10px}
+    h1{font-size:46px; line-height:1.05}
+    h2{font-size:32px; line-height:1.15}
+    h3{font-size:18px; color:var(--muted); font-weight:600; letter-spacing:.2px}
+    p{margin:10px 0; color:var(--muted); font-size:16px; line-height:1.6}
+    ul{margin:12px 0 0; padding-left:18px; color:var(--muted); line-height:1.65}
+    li{margin:6px 0}
+    .accent{color:var(--accent)}
+    .accent2{color:var(--accent2)}
+    .pillrow{display:flex; flex-wrap:wrap; gap:10px; margin-top:12px}
+    .pill{
+      padding:8px 10px;
+      border-radius:999px;
+      border:1px solid rgba(255,255,255,.16);
+      background: rgba(255,255,255,.08);
+      font-size:12px;
+      color:rgba(255,255,255,.8);
+    }
+
+    .code{
+      font-family:var(--mono);
+      font-size:13px;
+      line-height:1.55;
+      color: rgba(255,255,255,.88);
+      background: rgba(0,0,0,.35);
+      border:1px solid rgba(255,255,255,.14);
+      border-radius:16px;
+      padding:14px;
+      white-space:pre;
+      overflow:auto;
+    }
+    .code .cmt{color: rgba(255,255,255,.55)}
+    .code .kw{color: var(--accent)}
+    .code .ty{color: var(--accent2)}
+    .code .ok{color: var(--ok)}
+    .code .wrn{color: var(--warn)}
+    .code .bad{color: var(--bad)}
+
+    .twoCol{
+      display:grid;
+      grid-template-columns:1fr 1fr;
+      gap:14px;
+      margin-top:12px;
+    }
+
+    /* footer nav */
+    .footer{
+      position:fixed; left:0; right:0; bottom:0;
+      padding:12px 18px;
+      display:flex; justify-content:space-between; align-items:center;
+      gap:12px;
+      z-index:5;
+      background: linear-gradient(to top, rgba(0,0,0,.35), rgba(0,0,0,0));
+      backdrop-filter: blur(10px);
+    }
+    .progress{
+      flex:1;
+      height:8px;
+      border-radius:999px;
+      background: rgba(255,255,255,.10);
+      overflow:hidden;
+      border:1px solid rgba(255,255,255,.12);
+    }
+    .bar{
+      height:100%;
+      width:0%;
+      background: linear-gradient(90deg, rgba(125,211,252,.85), rgba(167,139,250,.85));
+      border-radius:999px;
+      transition: width .35s ease;
+    }
+    .btns{display:flex; gap:10px}
+    button{
+      border:1px solid rgba(255,255,255,.18);
+      background: rgba(255,255,255,.10);
+      color: rgba(255,255,255,.9);
+      padding:10px 12px;
+      border-radius:14px;
+      cursor:pointer;
+      font-weight:600;
+    }
+    button:active{transform: translateY(1px)}
+    button:disabled{opacity:.45; cursor:not-allowed}
+
+    /* responsive */
+    @media (max-width: 900px){
+      .wrap{grid-template-columns:1fr}
+      h1{font-size:38px}
+      h2{font-size:28px}
+      .slide{padding:82px 5vw 64px}
+    }
+  </style>
+</head>
+
+<body>
+  <div class="gridCorner"></div>
+  <div class="gridCorner tr"></div>
+
+  <div class="topbar">
+    <div class="brand">
+      <span>Компания / Academy</span>
+      <span class="badge">LINQ • Joining</span>
+    </div>
+    <div class="hint">
+      Навигация: <span class="kbd">←</span> <span class="kbd">→</span> или <span class="kbd">Space</span> • <span class="kbd">Esc</span> обзор
+    </div>
+  </div>
+
+  <div id="deck" class="deck">
+    <!-- 1 -->
+    <section class="slide">
+      <div class="wrap">
+        <div class="card">
+          <h3>Тема</h3>
+          <h1>LINQ: <span class="accent">GroupBy</span>, <span class="accent2">Join</span>, <span class="accent">SelectMany</span></h1>
+          <p>
+            Три «магические» штуки, которые превращают хаос коллекций в понятные отчёты, объединения и «расплющенные» списки.
+            И да: магии нет — только аккуратные правила.
+          </p>
+          <div class="pillrow">
+            <div class="pill">C# • IEnumerable</div>
+            <div class="pill">Методы vs query syntax</div>
+            <div class="pill">Производительность</div>
+            <div class="pill">Реальные кейсы</div>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Что студент должен уметь после лекции</h3>
+          <ul>
+            <li>Группировать данные через <b>GroupBy</b> и строить агрегаты (Count/Sum/Max и т.д.).</li>
+            <li>Объединять коллекции через <b>Join</b> и <b>GroupJoin</b> (включая «left join»).</li>
+            <li>Понимать, почему <b>SelectMany</b> — это «Flatten» и где он незаменим.</li>
+            <li>Отличать <b>группировку</b> от <b>объединения</b> и не путать их в запросах.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2 -->
+    <section class="slide">
+      <div class="wrap one">
+        <div class="card">
+          <h2>Мини-датасет для примеров</h2>
+          <p>Один набор данных на всю лекцию. Так мозгу легче строить «карту».</p>
+          <div class="code">
+<span class="kw">record</span> <span class="ty">Student</span>(<span class="ty">int</span> Id, <span class="ty">string</span> Name);
+<span class="kw">record</span> <span class="ty">Course</span>(<span class="ty">int</span> Id, <span class="ty">string</span> Title);
+<span class="kw">record</span> <span class="ty">Enrollment</span>(<span class="ty">int</span> StudentId, <span class="ty">int</span> CourseId, <span class="ty">int</span> Score);
+
+<span class="kw">var</span> students = <span class="kw">new</span>[] {
+  <span class="kw">new</span> <span class="ty">Student</span>(1, "Ali"), <span class="kw">new</span> <span class="ty">Student</span>(2, "Sara"),
+  <span class="kw">new</span> <span class="ty">Student</span>(3, "Tim"), <span class="kw">new</span> <span class="ty">Student</span>(4, "Nina")
+};
+
+<span class="kw">var</span> courses = <span class="kw">new</span>[] {
+  <span class="kw">new</span> <span class="ty">Course</span>(10, "C#"), <span class="kw">new</span> <span class="ty">Course</span>(11, "EF Core"),
+  <span class="kw">new</span> <span class="ty">Course</span>(12, "LINQ")
+};
+
+<span class="kw">var</span> enrollments = <span class="kw">new</span>[] {
+  <span class="kw">new</span> <span class="ty">Enrollment</span>(1, 10, 90),
+  <span class="kw">new</span> <span class="ty">Enrollment</span>(1, 11, 78),
+  <span class="kw">new</span> <span class="ty">Enrollment</span>(2, 10, 88),
+  <span class="kw">new</span> <span class="ty">Enrollment</span>(2, 12, 95),
+  <span class="kw">new</span> <span class="ty">Enrollment</span>(3, 12, 60),
+  <span class="kw">new</span> <span class="ty">Enrollment</span>(3, 11, 70)
+  <span class="cmt">// Nina (Id=4) пока никуда не записалась — это важно для left join</span>
+};</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3 -->
+    <section class="slide">
+      <div class="wrap">
+        <div class="card">
+          <h2>Joining: что это вообще?</h2>
+          <p>
+            <b>Join</b> — это когда у нас есть две коллекции, и мы хотим «сшить» элементы по ключу:
+            <span class="accent">Student.Id</span> ↔ <span class="accent2">Enrollment.StudentId</span>.
+          </p>
+          <ul>
+            <li><b>Join</b> = <span class="accent">inner join</span> (берём только совпавшие)</li>
+            <li><b>GroupJoin</b> = «один ко многим» (получаем группы совпадений)</li>
+            <li><b>Left join</b> в LINQ делается через <b>GroupJoin + DefaultIfEmpty</b></li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Сравнение в одной картинке (в голове)</h3>
+          <div class="code">
+students        enrollments
+(1) Ali   ──┐    (1, C#)   ✅
+(2) Sara  ──┼──► (2, C#)   ✅
+(3) Tim   ──┘    (3, LINQ) ✅
+(4) Nina       ─ (4, ???)  <span class="bad">нет записей</span>
+
+Join (inner): Nina исчезнет
+Left join: Nina останется, но справа будет null</div>
+          <p style="margin-top:10px">
+            Мозг любит конкретику: <b>inner</b> — «только пары», <b>left</b> — «все слева».
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4 -->
+    <section class="slide">
+      <div class="wrap">
+        <div class="card">
+          <h2>Join: базовый (inner join)</h2>
+          <p>Сшиваем студентов и записи на курсы по ключу.</p>
+          <div class="code">
+<span class="kw">var</span> q =
+  students.<span class="kw">Join</span>(
+    enrollments,
+    s =&gt; s.Id,
+    e =&gt; e.StudentId,
+    (s, e) =&gt; <span class="kw">new</span> { s.Name, e.CourseId, e.Score }
+  );</div>
+          <ul>
+            <li>Если совпадений нет — элемента не будет (Nina пропадёт).</li>
+            <li>Join полезен, когда надо получить «плоские строки» отчёта.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Join + ещё один Join (три таблицы)</h3>
+          <div class="code">
+<span class="kw">var</span> report =
+  students
+    .<span class="kw">Join</span>(enrollments, s =&gt; s.Id, e =&gt; e.StudentId, (s, e) =&gt; <span class="kw">new</span> { s, e })
+    .<span class="kw">Join</span>(courses, x =&gt; x.e.CourseId, c =&gt; c.Id,
+      (x, c) =&gt; <span class="kw">new</span> { Student = x.s.Name, Course = c.Title, x.e.Score });
+
+<span class="cmt">// Output пример строки: "Ali  EF Core  78"</span></div>
+          <p>
+            Это уже пахнет SQL, и это нормально: LINQ и должен уметь говорить на языке объединений.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5 -->
+    <section class="slide">
+      <div class="wrap">
+        <div class="card">
+          <h2>GroupJoin: один ко многим</h2>
+          <p>
+            В отличие от Join, здесь справа мы получаем <b>коллекцию совпадений</b>.
+            Это прямой путь к «студент + список его курсов».
+          </p>
+          <div class="code">
+<span class="kw">var</span> grouped =
+  students.<span class="kw">GroupJoin</span>(
+    enrollments,
+    s =&gt; s.Id,
+    e =&gt; e.StudentId,
+    (s, es) =&gt; <span class="kw">new</span> { Student = s, Enrollments = es }
+  );</div>
+          <ul>
+            <li>У Nina <code>Enrollments</code> будет пустой.</li>
+            <li>GroupJoin — база для «left join».</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Вывести: студент → количество курсов</h3>
+          <div class="code">
+<span class="kw">var</span> counts =
+  grouped.<span class="kw">Select</span>(x =&gt; <span class="kw">new</span> {
+    x.Student.Name,
+    CoursesCount = x.Enrollments.<span class="kw">Count</span>()
+  });</div>
+          <div class="pillrow">
+            <div class="pill"><span class="ok">Плюс</span>: сохраняем «левые» элементы</div>
+            <div class="pill"><span class="warn">Минус</span>: иногда нужно расплющить (SelectMany)</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6 -->
+    <section class="slide">
+      <div class="wrap">
+        <div class="card">
+          <h2>Left Join (через GroupJoin)</h2>
+          <p>
+            LINQ не имеет отдельного метода <code>LeftJoin</code> в классическом виде, поэтому делаем руками:
+            <b>GroupJoin → SelectMany → DefaultIfEmpty</b>.
+          </p>
+          <div class="code">
+<span class="kw">var</span> left =
+  students
+    .<span class="kw">GroupJoin</span>(enrollments,
+      s =&gt; s.Id,
+      e =&gt; e.StudentId,
+      (s, es) =&gt; <span class="kw">new</span> { s, es })
+    .<span class="kw">SelectMany</span>(
+      x =&gt; x.es.<span class="kw">DefaultIfEmpty</span>(),
+      (x, e) =&gt; <span class="kw">new</span> {
+        Student = x.s.Name,
+        CourseId = e?.CourseId, <span class="cmt">// null если нет записей</span>
+        Score = e?.Score
+      });</div>
+          <ul>
+            <li>Теперь Nina присутствует в выдаче.</li>
+            <li><code>e</code> может быть <code>null</code> → аккуратно с доступом к полям.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Когда нужен left join?</h3>
+          <ul>
+            <li>Отчёт «все студенты, даже без курсов».</li>
+            <li>Проверка отсутствия связей: «кто не записан никуда?»</li>
+            <li>UI-страницы: список сущностей + их (возможные) связи.</li>
+          </ul>
+          <div class="code" style="margin-top:12px">
+<span class="kw">var</span> noCourses =
+  students.<span class="kw">GroupJoin</span>(enrollments, s =&gt; s.Id, e =&gt; e.StudentId, (s, es) =&gt; <span class="kw">new</span> { s, es })
+          .<span class="kw">Where</span>(x =&gt; !x.es.<span class="kw">Any</span>())
+          .<span class="kw">Select</span>(x =&gt; x.s.Name);</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7 -->
+    <section class="slide">
+      <div class="wrap">
+        <div class="card">
+          <h2>GroupBy: группировка и агрегаты</h2>
+          <p>
+            <b>GroupBy</b> превращает последовательность в группы по ключу.
+            На выходе: <code>IGrouping&lt;TKey, TElement&gt;</code>.
+          </p>
+          <ul>
+            <li>Золотое правило: сначала группируем, потом агрегируем.</li>
+            <li>Типичный кейс: «отчёт по курсам», «продажи по дням», «ошибки по типам».</li>
+          </ul>
+          <div class="pillrow">
+            <div class="pill">Ключ: CourseId</div>
+            <div class="pill">Элемент: Enrollment</div>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Пример: средний балл по курсам</h3>
+          <div class="code">
+<span class="kw">var</span> avgByCourse =
+  enrollments
+    .<span class="kw">GroupBy</span>(e =&gt; e.CourseId)
+    .<span class="kw">Select</span>(g =&gt; <span class="kw">new</span> {
+      CourseId = g.Key,
+      Count = g.<span class="kw">Count</span>(),
+      AvgScore = g.<span class="kw">Average</span>(x =&gt; x.Score),
+      MaxScore = g.<span class="kw">Max</span>(x =&gt; x.Score)
+    });</div>
+          <p>
+            Потом можно <b>Join</b> с <code>courses</code>, чтобы вместо Id вывести название.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 8 -->
+    <section class="slide">
+      <div class="wrap">
+        <div class="card">
+          <h2>GroupBy + Join: красивый отчёт</h2>
+          <p>Сначала агрегаты по CourseId, потом подмешиваем название курса.</p>
+          <div class="code">
+<span class="kw">var</span> stats =
+  enrollments
+    .<span class="kw">GroupBy</span>(e =&gt; e.CourseId)
+    .<span class="kw">Select</span>(g =&gt; <span class="kw">new</span> { CourseId = g.Key, Avg = g.<span class="kw">Average</span>(x =&gt; x.Score) })
+    .<span class="kw">Join</span>(courses, x =&gt; x.CourseId, c =&gt; c.Id,
+      (x, c) =&gt; <span class="kw">new</span> { Course = c.Title, AvgScore = x.Avg });</div>
+          <ul>
+            <li>В SQL это выглядит почти так же: <code>GROUP BY</code> + <code>JOIN</code>.</li>
+            <li>Отличный повод объяснить студентам «pipeline мышление».</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Частая ошибка мозга</h3>
+          <div class="code">
+<span class="cmt">// Ошибка: пытаться Join-ить и GroupBy-ить без понимания цели</span>
+<span class="cmt">// Вопрос, который спасает:</span>
+<span class="cmt">// "Я хочу получить строки (flatten) или хочу получить группы?"</span></div>
+          <div class="twoCol">
+            <div class="card" style="padding:14px; box-shadow:none">
+              <h3 style="margin-bottom:6px">Нужны строки</h3>
+              <p style="margin:0">Join / SelectMany</p>
+            </div>
+            <div class="card" style="padding:14px; box-shadow:none">
+              <h3 style="margin-bottom:6px">Нужны группы</h3>
+              <p style="margin:0">GroupBy / GroupJoin</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 9 -->
+    <section class="slide">
+      <div class="wrap">
+        <div class="card">
+          <h2>SelectMany: «расплющивание»</h2>
+          <p>
+            <b>Select</b> делает: элемент → элемент.  
+            <b>SelectMany</b> делает: элемент → коллекция, а затем <span class="accent">склеивает всё в один поток</span>.
+          </p>
+          <div class="code">
+<span class="kw">var</span> nested = <span class="kw">new</span>[] {
+  <span class="kw">new</span>[] { 1, 2 },
+  <span class="kw">new</span>[] { 3 },
+  <span class="kw">new</span>[] { 4, 5, 6 }
+};
+
+<span class="kw">var</span> flat = nested.<span class="kw">SelectMany</span>(x =&gt; x); <span class="cmt">// 1,2,3,4,5,6</span></div>
+          <ul>
+            <li>В реальности — это «события пользователя», «товары в заказах», «курсы студента».</li>
+            <li>Ментальная модель: «вытряхиваем карманы всех курток в одну коробку».</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>SelectMany с проекцией результата</h3>
+          <p>Классика: студент + каждый его enrollment как отдельная строка.</p>
+          <div class="code">
+<span class="kw">var</span> rows =
+  students.<span class="kw">GroupJoin</span>(enrollments,
+      s =&gt; s.Id,
+      e =&gt; e.StudentId,
+      (s, es) =&gt; <span class="kw">new</span> { s, es })
+    .<span class="kw">SelectMany</span>(
+      x =&gt; x.es,
+      (x, e) =&gt; <span class="kw">new</span> { Student = x.s.Name, e.CourseId, e.Score });</div>
+          <p>
+            Это «разворачивает» группы в плоский список — идеально для таблиц и отчётов.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 10 -->
+    <section class="slide">
+      <div class="wrap">
+        <div class="card">
+          <h2>Query syntax (как в SQL)</h2>
+          <p>Иногда студентам проще начать с синтаксиса запросов: он ближе к SQL.</p>
+          <div class="code">
+<span class="kw">var</span> q =
+  <span class="kw">from</span> s <span class="kw">in</span> students
+  <span class="kw">join</span> e <span class="kw">in</span> enrollments <span class="kw">on</span> s.Id <span class="kw">equals</span> e.StudentId
+  <span class="kw">join</span> c <span class="kw">in</span> courses <span class="kw">on</span> e.CourseId <span class="kw">equals</span> c.Id
+  <span class="kw">select</span> <span class="kw">new</span> { s.Name, c.Title, e.Score };</div>
+          <ul>
+            <li><code>join ... on ... equals ...</code> — ключевая конструкция.</li>
+            <li>Под капотом это те же методы LINQ (Join/SelectMany и т.д.).</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>GroupBy в query syntax</h3>
+          <div class="code">
+<span class="kw">var</span> byCourse =
+  <span class="kw">from</span> e <span class="kw">in</span> enrollments
+  <span class="kw">group</span> e <span class="kw">by</span> e.CourseId <span class="kw">into</span> g
+  <span class="kw">select</span> <span class="kw">new</span> {
+    CourseId = g.Key,
+    Count = g.<span class="kw">Count</span>(),
+    Avg = g.<span class="kw">Average</span>(x =&gt; x.Score)
+  };</div>
+          <p>Если студенты уже знают SQL — это очень «заходит».</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 11 -->
+    <section class="slide">
+      <div class="wrap">
+        <div class="card">
+          <h2>Проблемные места и ловушки</h2>
+          <ul>
+            <li><b>Join</b> делает inner join: «куда делась Nina?!» — это не баг, это правило.</li>
+            <li><b>Left join</b> → всегда думай про <code>null</code> справа.</li>
+            <li><b>GroupBy</b> без агрегатов часто бессмысленен: группы создали — и что дальше?</li>
+            <li><b>SelectMany</b> легко «взорвать» выдачу: N×M строк — следи за размерами.</li>
+            <li>Для EF Core: часть операций переводится в SQL, часть нет — фильтруй/агрегируй ближе к БД.</li>
+          </ul>
+          <div class="pillrow">
+            <div class="pill"><span class="ok">Совет</span>: сначала сформулируй «какой результат хочу»</div>
+            <div class="pill"><span class="warn">Совет</span>: проверяй тип результата (строки vs группы)</div>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Быстрый чек-лист выбора оператора</h3>
+          <div class="code">
+<span class="cmt">// Хочу "по категориям":</span>  GroupBy
+<span class="cmt">// Хочу "сшить две таблицы":</span> Join
+<span class="cmt">// Хочу "сшить и сохранить всех слева":</span> GroupJoin + DefaultIfEmpty
+<span class="cmt">// Хочу "из вложенных списков сделать один":</span> SelectMany
+<span class="cmt">// Хочу "родитель + список детей":</span> GroupJoin (без расплющивания)</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 12 -->
+    <section class="slide">
+      <div class="wrap one">
+        <div class="card">
+          <h2>Практика в конце (10–15 минут)</h2>
+          <div class="twoCol">
+            <div>
+              <h3>Задачи (быстрые)</h3>
+              <ul>
+                <li>Вывести список строк: StudentName, CourseTitle, Score (inner join).</li>
+                <li>Найти студентов без курсов (left join / GroupJoin + Any()).</li>
+                <li>Построить статистику по курсам: Count, AvgScore (GroupBy).</li>
+                <li>Вывести топ-1 курс по среднему баллу.</li>
+                <li>Для каждого студента: средний балл по всем его курсам (GroupJoin + Average).</li>
+              </ul>
+            </div>
+            <div>
+              <h3>Супер-бонус (на подумать)</h3>
+              <ul>
+                <li>Сделать «карточку студента»: Name + список курсов (GroupJoin).</li>
+                <li>Потом превратить карточки в строки для таблицы (SelectMany).</li>
+                <li>Сделать left join и отобразить “No courses” для пустых.</li>
+              </ul>
+              <div class="code" style="margin-top:12px">
+<span class="cmt">// Подсказка:</span>
+students.GroupJoin(...)
+        .SelectMany(...DefaultIfEmpty()...)</div>
+            </div>
+          </div>
+
+          <p style="margin-top:16px">
+            Финальная мысль: LINQ — это не «память о методах», а умение <span class="accent">собрать конвейер преобразований</span>.
+            Конвейер всегда проще, чем кажется. И всегда сложнее, чем хочется.
+          </p>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="footer">
+    <div class="btns">
+      <button id="prev">← Назад</button>
+      <button id="next">Вперёд →</button>
+    </div>
+    <div class="progress" aria-label="progress">
+      <div id="bar" class="bar"></div>
+    </div>
+    <div class="badge" id="counter">1 / 12</div>
+  </div>
+
+  <script>
+    const deck = document.getElementById('deck');
+    const slides = Array.from(document.querySelectorAll('.slide'));
+    const prevBtn = document.getElementById('prev');
+    const nextBtn = document.getElementById('next');
+    const bar = document.getElementById('bar');
+    const counter = document.getElementById('counter');
+
+    let i = 0;
+    let overview = false;
+
+    function clamp(n, a, b){ return Math.max(a, Math.min(b, n)); }
+
+    function render(){
+      i = clamp(i, 0, slides.length - 1);
+      deck.style.transform = `translateX(${-i * 100}%)`;
+      prevBtn.disabled = (i === 0);
+      nextBtn.disabled = (i === slides.length - 1);
+      const pct = ((i + 1) / slides.length) * 100;
+      bar.style.width = pct + '%';
+      counter.textContent = `${i + 1} / ${slides.length}`;
+      history.replaceState(null, "", "#"+(i+1));
+    }
+
+    function go(n){ i = n; render(); }
+
+    prevBtn.addEventListener('click', () => go(i - 1));
+    nextBtn.addEventListener('click', () => go(i + 1));
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') go(i + 1);
+      if (e.key === 'ArrowLeft'  || e.key === 'PageUp') go(i - 1);
+      if (e.key === 'Home') go(0);
+      if (e.key === 'End') go(slides.length - 1);
+
+      // lightweight "overview" (Esc)
+      if (e.key === 'Escape') {
+        overview = !overview;
+        document.body.style.overflow = overview ? 'auto' : 'hidden';
+        deck.style.transform = overview ? 'none' : `translateX(${-i * 100}%)`;
+        deck.style.display = overview ? 'grid' : 'flex';
+        deck.style.gridTemplateColumns = overview ? 'repeat(auto-fit, minmax(340px, 1fr))' : 'none';
+        deck.style.gap = overview ? '16px' : '0';
+        slides.forEach(s => {
+          s.style.minWidth = overview ? 'auto' : '100%';
+          s.style.height = overview ? 'auto' : '100%';
+          s.style.padding = overview ? '86px 18px 18px' : '86px 7vw 64px';
+        });
+        if (!overview) render();
+      }
+    });
+
+    // hash navigation
+    const hash = location.hash.replace("#","");
+    const asNum = parseInt(hash, 10);
+    if (!Number.isNaN(asNum) && asNum >= 1 && asNum <= slides.length) i = asNum - 1;
+
+    // click in overview to jump
+    slides.forEach((s, idx) => {
+      s.addEventListener('click', () => {
+        if (!overview) return;
+        overview = false;
+        document.body.style.overflow = 'hidden';
+        deck.style.display = 'flex';
+        deck.style.gap = '0';
+        slides.forEach(x => {
+          x.style.minWidth = '100%';
+          x.style.height = '100%';
+          x.style.padding = '86px 7vw 64px';
+        });
+        go(idx);
+      });
+    });
+
+    render();
+  </script>
+</body>
+</html>
